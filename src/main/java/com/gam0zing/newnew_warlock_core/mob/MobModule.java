@@ -38,9 +38,9 @@ public final class MobModule implements ModModule {
     @Override
     public void init(IEventBus modEventBus, ModContainer modContainer) {
         // 生物属性点分配参数（common + 存档 server 两层配置）
-        MobPointsConfig.register();
+        MobPointsConfig.register(modEventBus);
         // 生物重建的难度来源（三份 common + server 两层配置）
-        MobDifficultyConfig.register();
+        MobDifficultyConfig.register(modEventBus);
         // 当前位置总难度的服务端权威计算与客户端同步（HUD 显示用）
         DifficultySync.register(modEventBus);
         // 生物技能列表附件（技能 id + 等级 + 技能自定义状态，持久化在生物自己的 NBT 上）

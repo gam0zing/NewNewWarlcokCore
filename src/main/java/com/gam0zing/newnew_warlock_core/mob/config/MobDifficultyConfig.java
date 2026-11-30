@@ -3,8 +3,11 @@ package com.gam0zing.newnew_warlock_core.mob.config;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToDoubleFunction;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -14,8 +17,11 @@ import com.gam0zing.newnew_warlock_core.NewNewWarlockCore;
 
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
@@ -26,7 +32,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
  * 生物重建的难度来源配置。
  * <ul>
  *     <li>{@code difficulty_global.toml}：服务器难度总倍率、通用难度阈值、游戏天数、垂直/水平距离、传送门进度；</li>
- *     <li>{@code difficulty_level.toml}：维度附加难度；</li>
+ *     <li>{@code difficulty_level.toml}：维度附加难度（启动完成时扫描已创建的维度补齐条目）；</li>
  *     <li>{@code difficulty_biome.toml}：群系附加难度。</li>
  * </ul>
  * <p>三份文件都遵循 common + server 两层结构，路径为
@@ -53,11 +59,26 @@ public final class MobDifficultyConfig {
 
     private MobDifficultyConfig() {}
 
-    /** 由模组构造器调用：挂上服务端启动/停止的生命周期监听。 */
-    public static void register() {
+    /**
+     * 由模组构造器调用：加载完成时先写出 common 表，进世界后再补上依赖存档的扫描结果。
+     */
+    public static void register(IEventBus modEventBus) {
+        modEventBus.addListener(MobDifficultyConfig::onCommonSetup);
         NeoForge.EVENT_BUS.addListener(MobDifficultyConfig::onServerAboutToStart);
         NeoForge.EVENT_BUS.addListener(MobDifficultyConfig::onServerStarted);
         NeoForge.EVENT_BUS.addListener(MobDifficultyConfig::onServerStopped);
+    }
+
+    /**
+     * 游戏加载完成（尚未进入世界）时先写出三份 common 表：
+     * 这些内容只是静态默认值，不依赖存档；群系频率与维度列表要等世界创建后才有数据。
+     */
+    private static void onCommonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(() -> {
+            GLOBAL.preloadCommon();
+            LEVEL.preloadCommon();
+            BIOME.preloadCommon();
+        });
     }
 
     private static void onServerAboutToStart(ServerAboutToStartEvent event) {
@@ -68,25 +89,47 @@ public final class MobDifficultyConfig {
     }
 
     /**
-     * 服务端启动完成后再扫描群系：此时各个维度已经创建、群系标签已经加载，
-     * 才能按实际群系源采样出现频率并判断维度归属。
+     * 服务端启动完成后再扫描群系与维度：此时各个维度已经创建、群系标签已经加载，
+     * 才能按实际群系源采样出现频率、判断维度归属，并补齐缺失的维度条目。
      */
     private static void onServerStarted(ServerStartedEvent event) {
-        Map<Identifier, String> comments = BiomeDifficultyScanner.scan(event.getServer());
+        MinecraftServer server = event.getServer();
+        Map<Identifier, String> biomeComments = BiomeDifficultyScanner.scan(server);
         for (CommentedFileConfig config : BIOME.configs()) {
-            if (mergeBiomeComments(config, comments)) {
+            if (mergeScanned(config, "biomes", biomeComments, BiomeDifficultyScanner::defaultDifficulty)) {
+                save(config);
+            }
+        }
+        Map<Identifier, String> dimensionComments = scanDimensions(server);
+        for (CommentedFileConfig config : LEVEL.configs()) {
+            if (mergeScanned(config, "dimensions", dimensionComments, ignored -> 0.0D)) {
                 save(config);
             }
         }
     }
 
-    /** 只补齐缺失的群系条目，已有条目的数值保持不动；注释始终刷新为当前扫描结果。 */
-    private static boolean mergeBiomeComments(CommentedFileConfig config, Map<Identifier, String> comments) {
+    /** 扫描已创建的维度；返回按注册名排序的注释。 */
+    private static Map<Identifier, String> scanDimensions(MinecraftServer server) {
+        List<Identifier> ids = new ArrayList<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            ids.add(level.dimension().identifier());
+        }
+        ids.sort(Comparator.comparing(Identifier::toString));
+        Map<Identifier, String> comments = new LinkedHashMap<>();
+        for (Identifier id : ids) {
+            comments.put(id, dimensionComment(id.toString()));
+        }
+        return comments;
+    }
+
+    /** 只补齐扫描到但表里缺失的条目，已有条目的数值保持不动；注释始终刷新为当前扫描结果。 */
+    private static boolean mergeScanned(CommentedFileConfig config, String table,
+        Map<Identifier, String> comments, ToDoubleFunction<Identifier> defaultDifficulty) {
         boolean changed = false;
         for (Map.Entry<Identifier, String> entry : comments.entrySet()) {
-            List<String> path = List.of("biomes", entry.getKey().toString());
+            List<String> path = List.of(table, entry.getKey().toString());
             if (!config.contains(path)) {
-                config.set(path, BiomeDifficultyScanner.defaultDifficulty(entry.getKey()));
+                config.set(path, defaultDifficulty.applyAsDouble(entry.getKey()));
                 config.setComment(path, entry.getValue());
                 changed = true;
             } else if (!entry.getValue().equals(config.getComment(path))) {
@@ -212,8 +255,10 @@ public final class MobDifficultyConfig {
         boolean changed = ensureVersion(config, "生物重建维度难度表版本（由模组维护，请勿手动修改）");
         changed |= setDefault(config, List.of("default", "difficulty"), 0.0D,
             "未在下表列出的维度使用的难度");
-        changed |= setDefault(config, List.of("dimensions", "minecraft:the_nether"), 15.0D, "下界附加难度");
-        changed |= setDefault(config, List.of("dimensions", "minecraft:the_end"), 25.0D, "末地附加难度");
+        for (Map.Entry<String, Double> entry : RebuildDefaults.dimensions().entrySet()) {
+            changed |= setDefault(config, List.of("dimensions", entry.getKey()), entry.getValue(),
+                dimensionComment(entry.getKey()));
+        }
         return changed;
     }
 
@@ -221,7 +266,31 @@ public final class MobDifficultyConfig {
         boolean changed = ensureVersion(config, "生物重建群系难度表版本（由模组维护，请勿手动修改）");
         changed |= setDefault(config, List.of("default", "difficulty"), 0.0D,
             "未在 [biomes] 里列出的群系使用的难度");
+        for (Map.Entry<String, Double> entry : RebuildDefaults.biomes().entrySet()) {
+            changed |= setDefault(config, List.of("biomes", entry.getKey()), entry.getValue(),
+                biomeComment(entry.getKey()));
+        }
         return changed;
+    }
+
+    /** 维度注释：有名称时写成“名称（注册名）”，没有可用名称时退回“维度 注册名”。 */
+    private static String dimensionComment(String dimension) {
+        Identifier id = Identifier.tryParse(dimension);
+        if (id == null) {
+            return "维度 " + dimension;
+        }
+        String label = ConfigTranslation.dimensionLabel(id);
+        return label.equals(id.toString()) ? "维度 " + id : label + "（" + id + "）";
+    }
+
+    /** 群系注释：没有翻译时用注册名路径。 */
+    private static String biomeComment(String biome) {
+        Identifier id = Identifier.tryParse(biome);
+        if (id == null) {
+            return "群系 " + biome;
+        }
+        String name = ConfigTranslation.biome(id);
+        return (name != null ? name : id.getPath()) + "（" + id + "）";
     }
 
     // ============================================================
@@ -259,8 +328,18 @@ public final class MobDifficultyConfig {
             this.defaults = defaults;
         }
 
+        /** 游戏加载完成时先写出 common 表；只含静态默认值，不需要存档。 */
+        void preloadCommon() {
+            if (common == null) {
+                common = open(commonPath());
+            }
+            if (common != null && defaults.ensure(common)) {
+                save(common);
+            }
+        }
+
         void load(MinecraftServer minecraftServer) {
-            Path commonPath = FMLPaths.CONFIGDIR.get().resolve(MOD_DIR).resolve(DIR).resolve(fileName);
+            Path commonPath = commonPath();
             if (common == null) {
                 common = open(commonPath);
             }
@@ -294,6 +373,10 @@ public final class MobDifficultyConfig {
             server = null;
             close(common);
             common = null;
+        }
+
+        private Path commonPath() {
+            return FMLPaths.CONFIGDIR.get().resolve(MOD_DIR).resolve(DIR).resolve(fileName);
         }
 
         /** 当前已打开的 common/server 表，用于启动完成后的群系扫描写入。 */

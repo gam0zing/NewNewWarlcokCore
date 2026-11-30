@@ -6,7 +6,8 @@
   "plugin": "com.gam0zing.newnew_warlock_core.mixin.neoorigins.NeoOriginsMixinPlugin",
   "mixins": [
     "ActiveOriginServiceCompositeMixin",
-    "NeoOriginsAPIHasPowerMixin"
+    "NeoOriginsAPIHasPowerMixin",
+    "NeoOriginsComponentKeyMixin"
   ],
   "injectors": {
     "defaultRequire": 1

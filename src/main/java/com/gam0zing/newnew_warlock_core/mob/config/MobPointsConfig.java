@@ -26,6 +26,8 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
@@ -115,10 +117,34 @@ public final class MobPointsConfig {
 
     private MobPointsConfig() {}
 
-    /** 由模组构造器调用：挂上服务端启动/停止的生命周期监听。 */
-    public static void register() {
+    /** 由模组构造器调用：加载完成时先写出 common 表，进世界后再生成/读取存档表。 */
+    public static void register(IEventBus modEventBus) {
+        modEventBus.addListener(MobPointsConfig::onCommonSetup);
         NeoForge.EVENT_BUS.addListener(MobPointsConfig::onServerAboutToStart);
         NeoForge.EVENT_BUS.addListener(MobPointsConfig::onServerStopped);
+    }
+
+    private static void onCommonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(MobPointsConfig::preloadCommon);
+    }
+
+    /**
+     * 游戏加载完成（尚未进入世界）时先写出 common 表：字段与生物条目都不依赖存档。
+     * <p>表打开后保持打开，首次进入世界时直接复用。</p>
+     */
+    private static synchronized void preloadCommon() {
+        openCommon();
+        if (common == null) {
+            return;
+        }
+        boolean dirty = ensureRandomStddev(common);
+        dirty |= ensureVersion(common);
+        dirty |= ensureScales(common);
+        dirty |= ensureXpPointsDivisor(common);
+        dirty |= mergeMissing(common, collectTypes());
+        if (dirty) {
+            save(common);
+        }
     }
 
     private static void onServerAboutToStart(ServerAboutToStartEvent event) {
@@ -134,21 +160,9 @@ public final class MobPointsConfig {
      * 为 common 与当前存档的 server 表补齐缺失条目，并构建运行时索引。
      */
     public static synchronized void load(MinecraftServer minecraftServer) {
-        openCommon();
+        preloadCommon();
+
         List<Identifier> types = collectTypes();
-
-        if (common != null) {
-            // 先写随机化标准差，保证新生成的表里它位于开头
-            boolean dirty = ensureRandomStddev(common);
-            dirty |= ensureVersion(common);
-            dirty |= ensureScales(common);
-            dirty |= ensureXpPointsDivisor(common);
-            dirty |= mergeMissing(common, types);
-            if (dirty) {
-                save(common);
-            }
-        }
-
         Path path = minecraftServer.getWorldPath(LevelResource.ROOT)
             .resolve("serverconfig").resolve(MOD_DIR).resolve(DIR).resolve(FILE_NAME);
         try {
@@ -298,28 +312,54 @@ public final class MobPointsConfig {
         return types;
     }
 
-    /** 只补齐缺失的生物类型与缺失的字段，返回是否有改动。 */
+    /** 只补齐缺失的生物类型与缺失的字段，并刷新条目名称注释，返回是否有改动。 */
     private static boolean mergeMissing(CommentedFileConfig config, List<Identifier> types) {
         int added = 0;
+        boolean changed = false;
         for (Identifier id : types) {
             if (!config.contains(entryPath(id))) {
                 writeEntry(config, id, defaultEntry(id));
                 added++;
+                changed = true;
                 continue;
             }
             if (ensureEntryFields(config, id)) {
                 added++;
+                changed = true;
             }
+            changed |= refreshEntryComment(config, id);
         }
         if (added > 0) {
             NewNewWarlockCore.LOGGER.info("[mob_points] 已为 {} 种生物补齐默认分配参数（来源：{}）",
                 added, config == server ? "server" : "common");
         }
-        return added > 0;
+        return changed;
     }
 
-    /** 默认分配参数，只把击杀基础点数换成该生物所属的威胁档位。 */
+    /** 名称随客户端语言变化时刷新条目注释；返回是否有改动。 */
+    private static boolean refreshEntryComment(CommentedFileConfig config, Identifier id) {
+        List<String> path = entryPath(id);
+        String comment = entryComment(id);
+        if (comment.equals(config.getComment(path))) {
+            return false;
+        }
+        config.setComment(path, comment);
+        return true;
+    }
+
+    /** 条目注释：有当前语言的名称时写成“名称（注册名）”，否则退回“生物 注册名”。 */
+    private static String entryComment(Identifier id) {
+        String name = ConfigTranslation.entity(id);
+        String subject = name != null ? name + "（" + id + "）" : "生物 " + id;
+        return subject + " 的属性点分配参数；留空/删除条目会在下次启动时按默认值重建";
+    }
+
+    /** 默认分配参数：设计表里配置过就用设计表，否则按威胁档位推一个击杀基础点数。 */
     private static Entry defaultEntry(Identifier id) {
+        Entry configured = RebuildDefaults.pointsEntry(id);
+        if (configured != null) {
+            return configured;
+        }
         return new Entry(
             Entry.DEFAULT.pointsBase(),
             Entry.DEFAULT.pointsGainPerDifficulty(),
@@ -360,7 +400,7 @@ public final class MobPointsConfig {
         changed |= setDoubleIfMissing(config, append(base, List.of("min", "spirituality")),
             current.spiritualityMin(), "灵性最小值");
         changed |= setDoubleIfMissing(config, append(base, List.of("base_points")),
-            defaultBasePoints(id), "击杀该生物时玩家获得的基础点数（再乘以 points 比较得出的缩放）");
+            defaultEntry(id).basePoints(), "击杀该生物时玩家获得的基础点数（再乘以 points 比较得出的缩放）");
         return changed;
     }
 
@@ -465,7 +505,7 @@ public final class MobPointsConfig {
             readDouble(config, append(base, List.of("min", "toughness")), Entry.DEFAULT.toughnessMin()),
             readDouble(config, append(base, List.of("min", "dexterity")), Entry.DEFAULT.dexterityMin()),
             readDouble(config, append(base, List.of("min", "spirituality")), Entry.DEFAULT.spiritualityMin()),
-            readDouble(config, append(base, List.of("base_points")), defaultBasePoints(id))));
+            readDouble(config, append(base, List.of("base_points")), defaultEntry(id).basePoints())));
     }
 
     /** 把配置值清洗到合法区间：points 与权重非负，最小值落在属性允许的 [1, 32767] 内。 */
@@ -494,7 +534,7 @@ public final class MobPointsConfig {
 
     private static void writeEntry(CommentedFileConfig config, Identifier id, Entry entry) {
         List<String> base = entryPath(id);
-        config.setComment(base, "生物 " + id + " 的属性点分配参数；留空/删除条目会在下次启动时按默认值重建");
+        config.setComment(base, entryComment(id));
 
         setDouble(config, append(base, List.of("points", "base")), entry.pointsBase(), "points 基准值（难度增幅前）");
         setDouble(config, append(base, List.of("points", "gain-per-difficulty")), entry.pointsGainPerDifficulty(),

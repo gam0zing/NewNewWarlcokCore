@@ -108,7 +108,10 @@ final class BiomeDifficultyScanner {
                 if (dimension == null) {
                     dimension = dimensionFromTags(registry, id);
                 }
-                String chinese = CHINESE_NAMES.getOrDefault(id.toString(), id.getPath());
+                String chinese = ConfigTranslation.biome(id);
+                if (chinese == null) {
+                    chinese = CHINESE_NAMES.getOrDefault(id.toString(), id.getPath());
+                }
                 String label = frequency.getOrDefault(id, "低（采样未出现）");
                 result.put(id, chinese + "（" + id + "）| 维度: "
                     + dimensionName(dimension) + " | 出现频率: " + label);
@@ -167,19 +170,14 @@ final class BiomeDifficultyScanner {
     }
 
     private static String dimensionName(@Nullable String dimension) {
-        if (dimension == null) {
+        if (dimension == null || UNKNOWN_DIMENSION.equals(dimension)) {
             return "未知";
         }
-        return switch (dimension) {
-            case "minecraft:overworld" -> "主世界";
-            case "minecraft:the_nether" -> "下界";
-            case "minecraft:the_end" -> "末地";
-            case UNKNOWN_DIMENSION -> "未知";
-            default -> dimension;
-        };
+        Identifier id = Identifier.tryParse(dimension);
+        return id == null ? dimension : ConfigTranslation.dimensionLabel(id);
     }
 
-    /** 原版群系的中文名；模组群系没有对应项时回退为注册名路径。 */
+    /** 原版群系的内置中文名；没有客户端语言时作为回退，仍缺失则用注册名路径。 */
     private static Map<String, String> chineseNames() {
         Map<String, String> names = new HashMap<>();
         names.put("minecraft:the_void", "虚空");
