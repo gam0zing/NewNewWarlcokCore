@@ -444,6 +444,23 @@
   "origin.newnew_warlock_core.statue.denied": "你还不满足这座雕像的条件",
   "origin.newnew_warlock_core.statue.granted": "已获得新的加护",
   "skill.newnew_warlock_core.tree.unlocked": "技能树「%s」已解锁",
-  "skill.newnew_warlock_core.tree.locked": "技能树「%s」已锁定，已免费重置"
+  "skill.newnew_warlock_core.tree.locked": "技能树「%s」已锁定，已免费重置",
+  "key.newnew_warlock_core.arena": "打开竞技场界面",
+  "screen.newnew_warlock_core.arena": "竞技场控制台",
+  "screen.newnew_warlock_core.arena.team1": "队伍 1",
+  "screen.newnew_warlock_core.arena.team2": "队伍 2",
+  "screen.newnew_warlock_core.arena.search": "搜索生物",
+  "screen.newnew_warlock_core.arena.count": "数量",
+  "screen.newnew_warlock_core.arena.spawn": "生成",
+  "screen.newnew_warlock_core.arena.clear": "清除",
+  "screen.newnew_warlock_core.arena.enter": "进入竞技场",
+  "screen.newnew_warlock_core.arena.exit": "退出竞技场",
+  "screen.newnew_warlock_core.arena.rebuild.on": "生成数值：重建后（点击改用原始数值）",
+  "screen.newnew_warlock_core.arena.rebuild.off": "生成数值：原始（点击改用重建后数值）",
+  "screen.newnew_warlock_core.arena.no_selection": "请先在列表中选择一个生物",
+  "message.newnew_warlock_core.arena.no_permission": "只有管理员可以使用竞技场功能",
+  "message.newnew_warlock_core.arena.spawned": "已生成 %s 只生物",
+  "message.newnew_warlock_core.arena.cleared": "已清除 %s 只生物",
+  "message.newnew_warlock_core.arena.no_return": "没有记录到进入竞技场前的坐标"
 }
 

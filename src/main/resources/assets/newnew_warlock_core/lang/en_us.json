@@ -444,6 +444,23 @@
   "origin.newnew_warlock_core.statue.denied": "You do not meet this statue's conditions yet",
   "origin.newnew_warlock_core.statue.granted": "Received a new blessing",
   "skill.newnew_warlock_core.tree.unlocked": "Skill tree \"%s\" unlocked",
-  "skill.newnew_warlock_core.tree.locked": "Skill tree \"%s\" locked and reset for free"
+  "skill.newnew_warlock_core.tree.locked": "Skill tree \"%s\" locked and reset for free",
+  "key.newnew_warlock_core.arena": "Open Arena Console",
+  "screen.newnew_warlock_core.arena": "Arena Console",
+  "screen.newnew_warlock_core.arena.team1": "Team 1",
+  "screen.newnew_warlock_core.arena.team2": "Team 2",
+  "screen.newnew_warlock_core.arena.search": "Search mobs",
+  "screen.newnew_warlock_core.arena.count": "Count",
+  "screen.newnew_warlock_core.arena.spawn": "Spawn",
+  "screen.newnew_warlock_core.arena.clear": "Clear",
+  "screen.newnew_warlock_core.arena.enter": "Enter Arena",
+  "screen.newnew_warlock_core.arena.exit": "Leave Arena",
+  "screen.newnew_warlock_core.arena.rebuild.on": "Stats: rebuilt (click for vanilla)",
+  "screen.newnew_warlock_core.arena.rebuild.off": "Stats: vanilla (click for rebuilt)",
+  "screen.newnew_warlock_core.arena.no_selection": "Select a mob from the list first",
+  "message.newnew_warlock_core.arena.no_permission": "Only operators can use the arena",
+  "message.newnew_warlock_core.arena.spawned": "Spawned %s mobs",
+  "message.newnew_warlock_core.arena.cleared": "Cleared %s mobs",
+  "message.newnew_warlock_core.arena.no_return": "No return position was recorded"
 }
 

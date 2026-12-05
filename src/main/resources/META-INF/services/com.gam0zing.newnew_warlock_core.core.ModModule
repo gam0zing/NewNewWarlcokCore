@@ -10,3 +10,4 @@ com.gam0zing.newnew_warlock_core.origin.content.OriginModule
 com.gam0zing.newnew_warlock_core.compat.neoorigins.NeoOriginsCompatModule
 com.gam0zing.newnew_warlock_core.skill.SkillModule
 com.gam0zing.newnew_warlock_core.gametest.GameTestModule
+com.gam0zing.newnew_warlock_core.arena.ArenaModule

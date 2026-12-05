@@ -1,0 +1,22 @@
+{
+  "type": "newnew_warlock_core:arena",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "newnew_warlock_core:arena",
+      "features": false,
+      "lakes": false,
+      "structure_overrides": [],
+      "layers": [
+        {
+          "block": "minecraft:bedrock",
+          "height": 1
+        },
+        {
+          "block": "minecraft:white_stained_glass",
+          "height": 8
+        }
+      ]
+    }
+  }
+}
