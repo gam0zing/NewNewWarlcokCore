@@ -19,6 +19,7 @@ import com.gam0zing.newnew_warlock_core.mixin.LivingEntityEffectHooks;
 import com.gam0zing.newnew_warlock_core.mixin.MobEffectInstanceStackAccess;
 import com.gam0zing.newnew_warlock_core.share.EffectSources;
 import com.gam0zing.newnew_warlock_core.share.EffectStack;
+import com.gam0zing.newnew_warlock_core.share.FatalWoundMobEffect;
 
 /**
  * 致命伤容器：把多次施加的致命伤按子实例累加成一个等级。
@@ -28,7 +29,10 @@ import com.gam0zing.newnew_warlock_core.share.EffectStack;
  *     <li>{@link #getAmplifier()}：所有子实例等级之和，只在赋值给 amplifier 时截断到原版上限；</li>
  *     <li>{@link #getDuration()} / {@link #isInfiniteDuration()}：子实例时长最大值，任一无限即无限；</li>
  *     <li>{@link #isAmbient()} / {@link #isVisible()} / {@link #showIcon()}：取首个存活子实例的展示标志；</li>
- *     <li>效果逻辑需要真实等级时读 {@link #totalLevel()}，不受 255 上限截断。</li>
+ *     <li>效果逻辑需要真实等级时读 {@link #totalLevel()}，不受 255 上限截断；</li>
+ *     <li>致命伤专属规则：{@link #totalLevel()} 的合计值封顶 {@link FatalWoundMobEffect#MAX_LEVEL} 级，
+ *     超出部分只延长时长、不再提升强度；但容器内若已有单个等级超过上限的实例，
+ *     则取这些实例中的最高等级，不受上限限制。</li>
  * </ul>
  *
  * <p>致命伤本身没有周期结算，容器只需推进各子实例时长；到期只剔除该子实例，列表为空时整体移除。</p>
@@ -90,13 +94,18 @@ public class FatalWoundEffectStack extends MobEffectInstance implements EffectSt
             return this.cachedLevel;
         }
 
-        int level = 0;
+        int sum = 0;
+        int max = 0;
         for (MobEffectInstance child : this.children) {
-            level += child.getAmplifier() + 1;
+            int level = child.getAmplifier() + 1;
+            sum += level;
+            max = Math.max(max, level);
         }
-        this.cachedLevel = level;
+        // 致命伤专属规则：先把等级合计封顶到 MAX_LEVEL；若容器内存在单个等级已超过上限的实例，
+        // 则改用这些实例中的最高等级，此时不再受上限限制。
+        this.cachedLevel = Math.max(Math.min(FatalWoundMobEffect.MAX_LEVEL, sum), max);
         this.levelDirty = false;
-        return level;
+        return this.cachedLevel;
     }
 
     @Override

@@ -7,6 +7,7 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 import com.gam0zing.newnew_warlock_core.arena.ArenaDimension;
+import com.gam0zing.newnew_warlock_core.arena.ArenaState;
 import com.gam0zing.newnew_warlock_core.arena.net.ArenaActionPayload;
 
 import net.minecraft.client.Minecraft;
@@ -43,6 +44,16 @@ public class ArenaScreen extends Screen {
     private Button enterButton;
     private Button exitButton;
     private Button rebuildButton;
+    private Button dropsButton;
+
+    /** 布局参数：搜索框 / 两侧面板 / 队伍操作栏的坐标，init 时算一次，渲染时复用 */
+    private int searchY;
+    private int panelWidth;
+    private int leftX;
+    private int rightX;
+    private int listTop;
+    private int barTop;
+    private int listHeight;
 
     /** 生成时是否套用生物重建（rebuild）数值 */
     private boolean rebuild = true;
@@ -58,75 +69,96 @@ public class ArenaScreen extends Screen {
     protected void init() {
         this.collectTypes();
 
-        int top = 32;
-        int panelWidth = (this.width - MARGIN * 3) / 2;
-        int leftX = MARGIN;
-        int rightX = MARGIN * 2 + panelWidth;
-        int listTop = top + 20;
-        int barTop = this.height - 58;
-        int listHeight = Math.max(40, barTop - listTop - 4);
+        // 自下而上固定五行：队伍操作栏 → 重建开关 → 掉落/还原 → 进出按钮 → 状态文字
+        int travelY = this.height - 34;
+        int resetY = this.height - 58;
+        int rebuildY = this.height - 82;
+        this.searchY = 30;
+        this.panelWidth = (this.width - MARGIN * 3) / 2;
+        this.leftX = MARGIN;
+        this.rightX = MARGIN * 2 + this.panelWidth;
+        this.listTop = this.searchY + 20;
+        this.barTop = this.height - 106;
+        this.listHeight = Math.max(40, this.barTop - 6 - this.listTop);
 
-        this.firstList = new MobList(this.minecraft, panelWidth, listHeight, listTop, ROW_HEIGHT);
-        this.firstList.updateSizeAndPosition(panelWidth, listHeight, leftX, listTop);
+        // 数量框、生成、清除三件套按面板宽度自适应，窄屏也不会互相压住
+        int countWidth = 36;
+        int clearWidth = 56;
+        int spawnWidth = Math.max(40, Math.min(100, this.panelWidth - countWidth - clearWidth - 12));
+
+        this.firstList = new MobList(this.minecraft, this.panelWidth, this.listHeight, this.listTop, ROW_HEIGHT);
+        this.firstList.updateSizeAndPosition(this.panelWidth, this.listHeight, this.leftX, this.listTop);
         this.addRenderableWidget(this.firstList);
 
-        this.secondList = new MobList(this.minecraft, panelWidth, listHeight, listTop, ROW_HEIGHT);
-        this.secondList.updateSizeAndPosition(panelWidth, listHeight, rightX, listTop);
+        this.secondList = new MobList(this.minecraft, this.panelWidth, this.listHeight, this.listTop, ROW_HEIGHT);
+        this.secondList.updateSizeAndPosition(this.panelWidth, this.listHeight, this.rightX, this.listTop);
         this.addRenderableWidget(this.secondList);
 
-        EditBox firstSearch = new EditBox(this.font, leftX, top, panelWidth, 16,
+        EditBox firstSearch = new EditBox(this.font, this.leftX, this.searchY, this.panelWidth, 16,
             Component.translatable("screen.newnew_warlock_core.arena.search"));
         firstSearch.setMaxLength(64);
         firstSearch.setResponder(query -> this.refresh(this.firstList, query));
         this.addRenderableWidget(firstSearch);
 
-        EditBox secondSearch = new EditBox(this.font, rightX, top, panelWidth, 16,
+        EditBox secondSearch = new EditBox(this.font, this.rightX, this.searchY, this.panelWidth, 16,
             Component.translatable("screen.newnew_warlock_core.arena.search"));
         secondSearch.setMaxLength(64);
         secondSearch.setResponder(query -> this.refresh(this.secondList, query));
         this.addRenderableWidget(secondSearch);
 
-        this.firstCount = this.createCountBox(leftX, barTop);
-        this.secondCount = this.createCountBox(rightX, barTop);
+        this.firstCount = this.createCountBox(this.leftX, this.barTop, countWidth);
+        this.secondCount = this.createCountBox(this.rightX, this.barTop, countWidth);
 
         this.addRenderableWidget(Button.builder(
             Component.translatable("screen.newnew_warlock_core.arena.spawn"),
-            button -> this.spawn(1)).bounds(leftX + 44, barTop, 70, 20).build());
+            button -> this.spawn(1)).bounds(this.leftX + countWidth + 4, this.barTop, spawnWidth, 20).build());
         this.addRenderableWidget(Button.builder(
             Component.translatable("screen.newnew_warlock_core.arena.spawn"),
-            button -> this.spawn(2)).bounds(rightX + 44, barTop, 70, 20).build());
+            button -> this.spawn(2)).bounds(this.rightX + countWidth + 4, this.barTop, spawnWidth, 20).build());
 
         this.addRenderableWidget(Button.builder(
             Component.translatable("screen.newnew_warlock_core.arena.clear"),
-            button -> this.clear(1)).bounds(leftX + panelWidth - 60, barTop, 60, 20).build());
+            button -> this.clear(1)).bounds(this.leftX + this.panelWidth - clearWidth, this.barTop, clearWidth, 20).build());
         this.addRenderableWidget(Button.builder(
             Component.translatable("screen.newnew_warlock_core.arena.clear"),
-            button -> this.clear(2)).bounds(rightX + panelWidth - 60, barTop, 60, 20).build());
+            button -> this.clear(2)).bounds(this.rightX + this.panelWidth - clearWidth, this.barTop, clearWidth, 20).build());
 
-        int centerY = this.height - 30;
         this.rebuildButton = this.addRenderableWidget(Button.builder(
             this.rebuildLabel(),
             button -> {
                 this.rebuild = !this.rebuild;
                 button.setMessage(this.rebuildLabel());
             })
-            .bounds(this.width / 2 - 104, centerY - 24, 208, 20).build());
+            .bounds(this.width / 2 - 104, rebuildY, 208, 20).build());
+
+        int halfWidth = Math.min(150, (this.width - 24) / 2 - 2);
+        this.dropsButton = this.addRenderableWidget(Button.builder(
+            this.dropsLabel(),
+            button -> this.send(new ArenaActionPayload(ArenaActionPayload.Action.TOGGLE_DROPS, 0, 0, null, true)))
+            .bounds(this.width / 2 - halfWidth - 2, resetY, halfWidth, 20).build());
+        this.addRenderableWidget(Button.builder(
+            Component.translatable("screen.newnew_warlock_core.arena.reset"),
+            button -> this.send(new ArenaActionPayload(ArenaActionPayload.Action.RESET_CHUNKS, 0, 0, null, true)))
+            .bounds(this.width / 2 + 2, resetY, halfWidth, 20).build());
+
         this.enterButton = this.addRenderableWidget(Button.builder(
             Component.translatable("screen.newnew_warlock_core.arena.enter"),
             button -> this.send(new ArenaActionPayload(ArenaActionPayload.Action.ENTER, 0, 0, null, true)))
-            .bounds(this.width / 2 - 104, centerY, 100, 20).build());
+            .bounds(this.width / 2 - 104, travelY, 100, 20).build());
         this.exitButton = this.addRenderableWidget(Button.builder(
             Component.translatable("screen.newnew_warlock_core.arena.exit"),
             button -> this.send(new ArenaActionPayload(ArenaActionPayload.Action.EXIT, 0, 0, null, true)))
-            .bounds(this.width / 2 + 4, centerY, 100, 20).build());
+            .bounds(this.width / 2 + 4, travelY, 100, 20).build());
 
         this.refresh(this.firstList, "");
         this.refresh(this.secondList, "");
         this.updateTravelButtons();
+        // 打开界面时向服务端确认当前开关状态，避免按钮文字与实际生效值不一致
+        this.send(new ArenaActionPayload(ArenaActionPayload.Action.QUERY_STATE, 0, 0, null, true));
     }
 
-    private EditBox createCountBox(int x, int y) {
-        EditBox box = new EditBox(this.font, x, y, 40, 20,
+    private EditBox createCountBox(int x, int y, int width) {
+        EditBox box = new EditBox(this.font, x, y, width, 20,
             Component.translatable("screen.newnew_warlock_core.arena.count"));
         box.setMaxLength(2);
         box.setValue("1");
@@ -183,6 +215,12 @@ public class ArenaScreen extends Screen {
             : "screen.newnew_warlock_core.arena.rebuild.off");
     }
 
+    private Component dropsLabel() {
+        return Component.translatable(ArenaState.dropsBlocked
+            ? "screen.newnew_warlock_core.arena.drops.off"
+            : "screen.newnew_warlock_core.arena.drops.on");
+    }
+
     private void clear(int team) {
         this.status = null;
         this.send(new ArenaActionPayload(ArenaActionPayload.Action.CLEAR, team, 0, null, this.rebuild));
@@ -216,29 +254,26 @@ public class ArenaScreen extends Screen {
     public void tick() {
         super.tick();
         this.updateTravelButtons();
+        if (this.dropsButton != null) {
+            this.dropsButton.setMessage(this.dropsLabel());
+        }
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        int top = 32;
-        int panelWidth = (this.width - MARGIN * 3) / 2;
-        int leftX = MARGIN;
-        int rightX = MARGIN * 2 + panelWidth;
-        int listTop = top + 20;
-        int barTop = this.height - 58;
-        int listHeight = Math.max(40, barTop - listTop - 4);
+        graphics.fill(this.leftX - 2, this.searchY - 4,
+            this.leftX + this.panelWidth + 2, this.listTop + this.listHeight + 2, COLOR_PANEL);
+        graphics.fill(this.rightX - 2, this.searchY - 4,
+            this.rightX + this.panelWidth + 2, this.listTop + this.listHeight + 2, COLOR_PANEL);
 
-        graphics.fill(leftX - 2, top - 4, leftX + panelWidth + 2, listTop + listHeight + 2, COLOR_PANEL);
-        graphics.fill(rightX - 2, top - 4, rightX + panelWidth + 2, listTop + listHeight + 2, COLOR_PANEL);
-
-        graphics.centeredText(this.font, this.title, this.width / 2, 12, 0xFFFFFFFF);
+        graphics.centeredText(this.font, this.title, this.width / 2, 8, 0xFFFFFFFF);
         graphics.text(this.font, Component.translatable("screen.newnew_warlock_core.arena.team1"),
-            leftX, top - 14, 0xFFFFD080);
+            this.leftX, this.searchY - 12, 0xFFFFD080);
         graphics.text(this.font, Component.translatable("screen.newnew_warlock_core.arena.team2"),
-            rightX, top - 14, 0xFF80C0FF);
+            this.rightX, this.searchY - 12, 0xFF80C0FF);
 
         if (this.status != null) {
-            graphics.centeredText(this.font, this.status, this.width / 2, this.height - 44, 0xFFFF6060);
+            graphics.centeredText(this.font, this.status, this.width / 2, this.height - 12, 0xFFFF6060);
         }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);

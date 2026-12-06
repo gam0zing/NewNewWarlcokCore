@@ -23,7 +23,13 @@ public record ArenaActionPayload(
         SPAWN,
         CLEAR,
         ENTER,
-        EXIT
+        EXIT,
+        /** 把竞技场所有已生成区块还原成初始地形 */
+        RESET_CHUNKS,
+        /** 切换该维度的掉落物开关 */
+        TOGGLE_DROPS,
+        /** 请求服务端下发当前开关状态 */
+        QUERY_STATE
     }
 
     public static final CustomPacketPayload.Type<ArenaActionPayload> TYPE =

@@ -13,8 +13,8 @@
           "height": 1
         },
         {
-          "block": "minecraft:white_stained_glass",
-          "height": 8
+          "block": "minecraft:smooth_stone",
+          "height": 127
         }
       ]
     }

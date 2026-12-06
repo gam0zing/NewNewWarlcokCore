@@ -20,7 +20,9 @@ import org.jetbrains.annotations.Nullable;
  * <p>持续期间，目标任意伤害流程的扣血阶段结束后，若剩余生命值小于
  * {@code 最大生命值 × 15% × 效果等级} 且未死亡，则立刻由效果来源造成同样数值
  * 的流血伤害，并移除本效果（连同整个容器的所有子实例）。</p>
- * <p>等级取全部子实例的等级之和（容器模式），普通实例仍按 {@code amplifier + 1}。</p>
+ * <p>等级取全部子实例的等级之和（容器模式），普通实例仍按 {@code amplifier + 1}；
+ * 容器合计等级封顶 {@link #MAX_LEVEL}（3 级），但容器内若已有单个等级超过 3 级的实例，
+ * 则取其中的最高等级，不受上限限制。</p>
  * <p>流血伤害使用 {@code newnew_warlock_core:bleeding} 伤害类型（属于 {@code inner_damage}），
  * 按内部伤害直接扣血，不经过护甲、附魔与无敌帧。</p>
  */
@@ -28,6 +30,9 @@ public class FatalWoundMobEffect extends MobEffect {
 
     /** 触发阈值与伤害：每级为最大生命值的 15% */
     public static final float HEALTH_RATIO_PER_LEVEL = 0.15F;
+
+    /** 容器整合等级上限：低等级实例按合计叠加，合计最多到 3 级 */
+    public static final int MAX_LEVEL = 3;
 
     private static final ResourceKey<DamageType> DAMAGE_TYPE =
         ResourceKey.create(Registries.DAMAGE_TYPE,
@@ -64,8 +69,9 @@ public class FatalWoundMobEffect extends MobEffect {
 
     /**
      * {@return 本次结算使用的等级}
-     * <p>容器模式下读取全部子实例的等级合计值，不受 {@code amplifier} 的 255 上限限制；
-     * 普通实例仍按原版语义 {@code amplifier + 1} 计算。</p>
+     * <p>容器模式下读取 {@link EffectStack#totalLevel()} 的整合结果（合计封顶 {@link #MAX_LEVEL}，
+     * 但容器内存在超过上限的单个实例时取最高等级）；
+     * 普通实例仍按原版语义 {@code amplifier + 1} 计算，不做额外限制。</p>
      */
     private static int effectLevel(MobEffectInstance instance) {
         if (instance instanceof EffectStack stack) {

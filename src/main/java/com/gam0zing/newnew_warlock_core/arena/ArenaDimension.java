@@ -11,7 +11,7 @@ import com.gam0zing.newnew_warlock_core.NewNewWarlockCore;
 /**
  * 竞技场维度的固定常量。
  * <p>维度本身由数据包定义（{@code data/newnew_warlock_core/dimension/arena.json}）：
- * 超平坦、基岩打底 + 8 层白色染色玻璃，顶面为 {@link #FLOOR_Y}，无自然刷怪。</p>
+ * 超平坦、基岩打底 + 127 层平滑石头（合计 128 格厚），顶面为 {@link #FLOOR_Y}，无自然刷怪。</p>
  */
 public final class ArenaDimension {
 
@@ -20,8 +20,8 @@ public final class ArenaDimension {
         Registries.DIMENSION,
         Identifier.fromNamespaceAndPath(NewNewWarlockCore.MOD_ID, "arena"));
 
-    /** 生物站立的平面高度（玻璃层 y=1..8，顶面为 y=9） */
-    public static final int FLOOR_Y = 9;
+    /** 生物站立的平面高度（基岩 y=0，平滑石头 y=1..127，顶面为 y=128） */
+    public static final int FLOOR_Y = 128;
 
     /** 队伍 1 投放锚点 */
     public static final BlockPos TEAM1_ANCHOR = new BlockPos(-10, FLOOR_Y, 0);

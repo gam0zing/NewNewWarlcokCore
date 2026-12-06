@@ -22,12 +22,15 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import com.gam0zing.newnew_warlock_core.NewNewWarlockCore;
 import com.gam0zing.newnew_warlock_core.arena.net.ArenaActionPayload;
+import com.gam0zing.newnew_warlock_core.arena.net.ArenaStatePayload;
 import com.gam0zing.newnew_warlock_core.share.ModAttributes;
 
 /**
@@ -129,6 +132,9 @@ public final class ArenaFightManager {
                 case CLEAR -> clear(player, payload.team());
                 case ENTER -> enter(player);
                 case EXIT -> exit(player);
+                case RESET_CHUNKS -> resetChunks(player);
+                case TOGGLE_DROPS -> toggleDrops(player);
+                case QUERY_STATE -> sendState(player);
             }
         });
     }
@@ -257,6 +263,46 @@ public final class ArenaFightManager {
             return;
         }
         player.teleportTo(target, point.x(), point.y(), point.z(), Set.of(), point.yRot(), point.xRot(), false);
+    }
+
+    // ---- 区块还原与掉落开关 ----
+
+    private static void resetChunks(ServerPlayer player) {
+        ServerLevel arena = arenaLevel(player);
+        if (arena == null) {
+            return;
+        }
+        int changed = ArenaChunkResetter.reset(arena);
+        player.sendSystemMessage(Component.translatable(
+            "message.newnew_warlock_core.arena.reset_done", changed));
+    }
+
+    private static void toggleDrops(ServerPlayer player) {
+        ArenaState.dropsBlocked = !ArenaState.dropsBlocked;
+        if (ArenaState.dropsBlocked) {
+            dropBlockedItems(player);
+        }
+        sendState(player);
+        player.sendSystemMessage(Component.translatable(ArenaState.dropsBlocked
+            ? "message.newnew_warlock_core.arena.drops_blocked"
+            : "message.newnew_warlock_core.arena.drops_allowed"));
+    }
+
+    /** 关闭掉落时顺带清掉已有的掉落物，避免开关生效前遗留的物品继续存在 */
+    private static void dropBlockedItems(ServerPlayer player) {
+        ServerLevel arena = arenaLevel(player);
+        if (arena == null) {
+            return;
+        }
+        for (Entity entity : arena.getAllEntities()) {
+            if (entity instanceof ItemEntity) {
+                entity.discard();
+            }
+        }
+    }
+
+    private static void sendState(ServerPlayer player) {
+        PacketDistributor.sendToPlayer(player, new ArenaStatePayload(ArenaState.dropsBlocked));
     }
 
     @Nullable

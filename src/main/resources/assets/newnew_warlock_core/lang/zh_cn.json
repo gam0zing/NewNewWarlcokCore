@@ -461,6 +461,12 @@
   "message.newnew_warlock_core.arena.no_permission": "只有管理员可以使用竞技场功能",
   "message.newnew_warlock_core.arena.spawned": "已生成 %s 只生物",
   "message.newnew_warlock_core.arena.cleared": "已清除 %s 只生物",
-  "message.newnew_warlock_core.arena.no_return": "没有记录到进入竞技场前的坐标"
+  "message.newnew_warlock_core.arena.no_return": "没有记录到进入竞技场前的坐标",
+  "screen.newnew_warlock_core.arena.reset": "还原区块",
+  "screen.newnew_warlock_core.arena.drops.on": "掉落：允许（点击禁止）",
+  "screen.newnew_warlock_core.arena.drops.off": "掉落：禁止（点击允许）",
+  "message.newnew_warlock_core.arena.reset_done": "竞技场已还原，修正了 %s 个方块",
+  "message.newnew_warlock_core.arena.drops_blocked": "竞技场已禁止所有掉落",
+  "message.newnew_warlock_core.arena.drops_allowed": "竞技场已允许掉落"
 }
 

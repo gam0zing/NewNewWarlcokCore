@@ -461,6 +461,12 @@
   "message.newnew_warlock_core.arena.no_permission": "Only operators can use the arena",
   "message.newnew_warlock_core.arena.spawned": "Spawned %s mobs",
   "message.newnew_warlock_core.arena.cleared": "Cleared %s mobs",
-  "message.newnew_warlock_core.arena.no_return": "No return position was recorded"
+  "message.newnew_warlock_core.arena.no_return": "No return position was recorded",
+  "screen.newnew_warlock_core.arena.reset": "Reset Chunks",
+  "screen.newnew_warlock_core.arena.drops.on": "Drops: allowed (click to block)",
+  "screen.newnew_warlock_core.arena.drops.off": "Drops: blocked (click to allow)",
+  "message.newnew_warlock_core.arena.reset_done": "Arena restored, %s blocks fixed",
+  "message.newnew_warlock_core.arena.drops_blocked": "All drops are now blocked in the arena",
+  "message.newnew_warlock_core.arena.drops_allowed": "Drops are now allowed in the arena"
 }
 
