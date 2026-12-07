@@ -43,7 +43,8 @@ import com.gam0zing.newnew_warlock_core.share.ModMobEffects;
  *     <li>触发概率 = 基准概率 × clamp(2 × 实际扣血 / (扣血前生命 + 最大生命), 0, 1)；</li>
  *     <li>出血每 {@link BleedingMobEffect#INTERVAL_TICKS} 刻结算一次，
  *     单次伤害 = max(当前生命 × 5% × 等级, 0.2 × 等级)；</li>
- *     <li>容器展示等级 = 所有子实例等级之和（1 级 = amplifier 0），展示时长 = 子实例最大值。</li>
+ *     <li>容器展示等级 = 所有子实例等级之和（1 级 = amplifier 0，合计封顶
+ *     {@link BleedingMobEffect#MAX_LEVEL}；容器内存在超过上限的单个实例时取最高等级），展示时长 = 子实例最大值。</li>
  * </ul>
  */
 public final class BodyEffectDataGameTests {
@@ -66,7 +67,7 @@ public final class BodyEffectDataGameTests {
         register(event, environment, "infinite_child", 100,
             BodyEffectDataGameTests::infiniteChildKeepsStackAlive);
         register(event, environment, "level_saturation", 100,
-            BodyEffectDataGameTests::displayLevelSaturatesAtMaxAmplifier);
+            BodyEffectDataGameTests::mergedLevelCapsAtMaxLevel);
         register(event, environment, "attribution", 100,
             BodyEffectDataGameTests::attributionPrefersPlayerThenLastSource);
         register(event, environment, "save_load_round_trip", 100,
@@ -316,8 +317,8 @@ public final class BodyEffectDataGameTests {
         helper.succeed();
     }
 
-    /** 展示等级饱和：子实例数量无上限，但展示 amplifier 必须封顶在原版 255。 */
-    public static void displayLevelSaturatesAtMaxAmplifier(GameTestHelper helper) {
+    /** 合并等级封顶：子实例数量无上限，但容器整合等级封顶，展示 amplifier 随之封顶。 */
+    public static void mergedLevelCapsAtMaxLevel(GameTestHelper helper) {
         BleedingEffectStack stack = new BleedingEffectStack(ModMobEffects.BLEEDING);
         stack.pushChild(new BleedingEffectInstance(ModMobEffects.BLEEDING, 200, 0));
         // 先读一次让缓存落地，再追加子实例，验证缓存会失效
@@ -331,14 +332,22 @@ public final class BodyEffectDataGameTests {
         }
 
         NewNewWarlockCore.LOGGER.info(
-            "[data][saturate] children={} totalLevel={} amplifier={}",
+            "[data][level-cap] children={} totalLevel={} amplifier={}",
             stack.children().size(), stack.totalLevel(), stack.getAmplifier());
         helper.assertTrue(stack.children().size() == 300,
             "子实例目前不设上限，应有 300 个，实际 " + stack.children().size());
-        helper.assertTrue(stack.totalLevel() == 300,
-            "内部等级合计不应被截断，应为 300，实际 " + stack.totalLevel());
-        helper.assertTrue(stack.getAmplifier() == 255,
-            "对外 amplifier 应封顶 255，实际 " + stack.getAmplifier());
+        helper.assertTrue(stack.totalLevel() == BleedingMobEffect.MAX_LEVEL,
+            "整合等级应封顶 " + BleedingMobEffect.MAX_LEVEL + " 级，实际 " + stack.totalLevel());
+        helper.assertTrue(stack.getAmplifier() == BleedingMobEffect.MAX_LEVEL - 1,
+            "展示 amplifier 应为 " + (BleedingMobEffect.MAX_LEVEL - 1) + "，实际 " + stack.getAmplifier());
+
+        // 例外：容器内存在单个超过上限的实例时取其最高等级
+        BleedingEffectStack overflow = new BleedingEffectStack(ModMobEffects.BLEEDING);
+        overflow.pushChild(new BleedingEffectInstance(ModMobEffects.BLEEDING, 200, 0));
+        overflow.pushChild(new BleedingEffectInstance(ModMobEffects.BLEEDING, 200, 4));
+        helper.assertTrue(overflow.totalLevel() == 5,
+            "存在超过上限的实例时应取最高等级 5，实际 " + overflow.totalLevel());
+
         helper.succeed();
     }
 

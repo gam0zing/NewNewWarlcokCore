@@ -18,6 +18,7 @@ import net.minecraft.world.entity.LivingEntity;
 import com.gam0zing.newnew_warlock_core.mixin.LivingEntityEffectHooks;
 import com.gam0zing.newnew_warlock_core.mixin.MobEffectInstanceStackAccess;
 import com.gam0zing.newnew_warlock_core.share.BleedingEffectInstance;
+import com.gam0zing.newnew_warlock_core.share.BleedingMobEffect;
 import com.gam0zing.newnew_warlock_core.share.EffectSources;
 import com.gam0zing.newnew_warlock_core.share.EffectStack;
 
@@ -28,6 +29,9 @@ import com.gam0zing.newnew_warlock_core.share.EffectStack;
  * <ul>
  *     <li>{@link #getAmplifier()}：所有子实例等级之和，只在赋值给 amplifier 时截断到原版上限
  *     （缓存保存完整合计值，内部不丢失等级信息）；</li>
+ *     <li>出血专属规则：{@link #totalLevel()} 的合计值封顶 {@link BleedingMobEffect#MAX_LEVEL} 级，
+ *     超出部分只延长时长、不再提升强度；但容器内若已有单个等级超过上限的实例，
+ *     则取这些实例中的最高等级，不受上限限制；</li>
  *     <li>{@link #getDuration()} / {@link #isInfiniteDuration()}：子实例时长最大值，任一无限即无限；</li>
  *     <li>{@link #isAmbient()} / {@link #isVisible()} / {@link #showIcon()}：取首个存活子实例的展示标志；</li>
  *     <li>原版 HUD、网络包、属性修饰符、到期判断、存档都通过上述 getter 读取，因此口径天然一致。</li>
@@ -35,7 +39,7 @@ import com.gam0zing.newnew_warlock_core.share.EffectStack;
  *
  * <p><b>结算方式：合并成一次生效</b></p>
  * <ul>
- *     <li>整个容器在每个间隔只结算一次，等级取所有子实例等级之和，
+ *     <li>整个容器在每个间隔只结算一次，等级取所有子实例等级之和（合计封顶 {@link BleedingMobEffect#MAX_LEVEL}），
  *     因此 2 份 I 级出血等于 1 份 II 级，而不是两次独立的 I 级结算；</li>
  *     <li>结算相位沿用原版语义：{@code 剩余时长 % 间隔 == 0}，剩余时长取子实例最大值；</li>
  *     <li>结算来源取首个存活子实例（合并后无法再区分每一份的来源）。</li>
@@ -114,13 +118,18 @@ public class BleedingEffectStack extends BleedingEffectInstance implements Effec
             return this.cachedLevel;
         }
 
-        int level = 0;
+        int sum = 0;
+        int max = 0;
         for (BleedingEffectInstance child : this.children) {
-            level += child.getAmplifier() + 1;
+            int level = child.getAmplifier() + 1;
+            sum += level;
+            max = Math.max(max, level);
         }
-        this.cachedLevel = level;
+        // 出血专属规则：先把等级合计封顶到 MAX_LEVEL；若容器内存在单个等级已超过上限的实例，
+        // 则改用这些实例中的最高等级，此时不再受上限限制。
+        this.cachedLevel = Math.max(Math.min(BleedingMobEffect.MAX_LEVEL, sum), max);
         this.levelDirty = false;
-        return level;
+        return this.cachedLevel;
     }
 
     @Override

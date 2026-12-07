@@ -17,7 +17,8 @@ import net.minecraft.world.entity.LivingEntity;
  * 出血：每 {@link #INTERVAL_TICKS} 游戏刻造成一次内部伤害。
  * <p>伤害 = max(目标当前生命值 × {@link #HEALTH_RATIO_PER_LEVEL} × 效果等级,
  * {@link #MIN_DAMAGE_PER_LEVEL} × 效果等级)；
- * 等级按原版语义计算（{@code amplifier} 0 表示 I 级，即 1）。</p>
+ * 等级按原版语义计算（{@code amplifier} 0 表示 I 级，即 1）；容器模式下取子实例的整合等级，
+ * 合计封顶 {@link #MAX_LEVEL}（3 级），但容器内若已有单个等级超过 3 级的实例则取其中的最高等级。</p>
  * <p>伤害类型为 {@code newnew_warlock_core:bleeding}，属于 {@code inner_damage} 标签：
  * 伤害走正常的 {@link LivingEntity#hurt} 入口，由伤害管线按标签路由到内部伤害结算，
  * 不经过任何防护与加成流程。结算时会把效果施加者写进伤害来源，
@@ -31,6 +32,8 @@ public class BleedingMobEffect extends MobEffect {
     public static final float HEALTH_RATIO_PER_LEVEL = 0.05F;
     /** 每级的最低伤害 */
     public static final float MIN_DAMAGE_PER_LEVEL = 0.2F;
+    /** 容器整合等级上限：低等级实例按合计叠加，合计最多到 3 级 */
+    public static final int MAX_LEVEL = 3;
 
     private static final ResourceKey<DamageType> DAMAGE_TYPE =
         ResourceKey.create(Registries.DAMAGE_TYPE,
