@@ -118,18 +118,30 @@ public class BleedingEffectStack extends BleedingEffectInstance implements Effec
             return this.cachedLevel;
         }
 
-        int sum = 0;
         int max = 0;
         for (BleedingEffectInstance child : this.children) {
-            int level = child.getAmplifier() + 1;
-            sum += level;
-            max = Math.max(max, level);
+            max = Math.max(max, child.getAmplifier() + 1);
         }
-        // 出血专属规则：先把等级合计封顶到 MAX_LEVEL；若容器内存在单个等级已超过上限的实例，
-        // 则改用这些实例中的最高等级，此时不再受上限限制。
-        this.cachedLevel = Math.max(Math.min(BleedingMobEffect.MAX_LEVEL, sum), max);
+
+        int level;
+        if (max >= BleedingMobEffect.MAX_LEVEL) {
+            // 已有单个实例达到上限：直接取最高实例等级，不再累加
+            level = max;
+        } else {
+            // 全部低于上限：逐份累加，累计到上限即停止
+            level = 0;
+            for (BleedingEffectInstance child : this.children) {
+                level += child.getAmplifier() + 1;
+                if (level >= BleedingMobEffect.MAX_LEVEL) {
+                    level = BleedingMobEffect.MAX_LEVEL;
+                    break;
+                }
+            }
+        }
+
+        this.cachedLevel = level;
         this.levelDirty = false;
-        return this.cachedLevel;
+        return level;
     }
 
     @Override

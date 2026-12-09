@@ -15,14 +15,14 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 /**
- * 衰竭：价值 20，普通技能。
- * <p>每 5 秒对自身周围 5×5 格内的所有生物（不含自己、不含与自身同类的生物）随机施加【大出血】或【致命伤】，
+ * 衰竭：价值 50，普通技能。
+ * <p>每 5 秒对自身周围 3.5×3.5 格内的所有生物（不含自己、不含与自身同类的生物）随机施加【大出血】或【致命伤】，
  * 两者概率相等，效果等级等于技能等级。新增效果时直接往 {@link #EFFECTS} 里加一项即可。</p>
  */
 public final class DecaySkill extends CooldownMobSkill {
 
     private static final int INTERVAL_TICKS = 100;
-    private static final double AREA_RADIUS = 2.5D;
+    private static final double AREA_RADIUS = 1.75D;
     private static final int FATAL_WOUND_DURATION_TICKS = 400;
 
     /** 可随机施加的效果列表，按索引等概率抽取 */
@@ -33,7 +33,7 @@ public final class DecaySkill extends CooldownMobSkill {
     private record EffectChoice(DeferredHolder<MobEffect, MobEffect> effect, int duration) {}
 
     public DecaySkill() {
-        super(Identifier.fromNamespaceAndPath(NewNewWarlockCore.MOD_ID, "decay"), 20.0F, INTERVAL_TICKS);
+        super(Identifier.fromNamespaceAndPath(NewNewWarlockCore.MOD_ID, "decay"), 50.0F, INTERVAL_TICKS);
     }
 
     @Override
