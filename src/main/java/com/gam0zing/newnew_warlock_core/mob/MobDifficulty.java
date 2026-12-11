@@ -3,6 +3,7 @@ package com.gam0zing.newnew_warlock_core.mob;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
@@ -25,12 +26,14 @@ import com.gam0zing.newnew_warlock_core.mob.config.MobPointsConfig;
  * 怪物使用 {@link #scaledDifficulty(LivingEntity)}（原始难度 + 偏移）计算 points；
  * 玩家侧加成（探险家、险地矿工等）使用不含偏移的原始难度，保证阶段进度不随难度选择变化。
  * 和平固定为 0。随机化使用均值 = 难度增幅后的 points、固定标准差（{@code mobs.toml} 全局项
- * {@code points-random-stddev}，默认 5，与数值大小无关）。
+ * {@code points-random-stddev}，默认 5，与数值大小无关），并把结果截断在均值的 ±50% 内。
  * 负难度会得到负 points，不做 0 截断（属性本身的区间负责最终兜底）。</p>
  */
 public final class MobDifficulty {
 
     private static final double TICKS_PER_DAY = 24_000.0D;
+    /** 正态分布随机化允许偏离原始值的幅度上限：±50%。 */
+    private static final double RANDOM_TRUNCATION = 0.5D;
 
     private MobDifficulty() {}
 
@@ -118,11 +121,15 @@ public final class MobDifficulty {
     }
 
     /**
-     * 正态分布随机化：均值 {@code mean}，标准差为配置的全局值（默认 5）。
+     * 正态分布随机化：均值 {@code mean}，标准差为配置的全局值（默认 5），结果截断在原始值的 ±50% 之内。
      * <p>波动幅度与当前值大小无关，因此 0 基准的生物同样有随机性；
-     * 负均值会得到以该负值为中心的分布，不做 0 截断，保证负难度完整透传到 points。</p>
+     * 负均值会得到以该负值为中心的分布，不做 0 截断，保证负难度完整透传到 points。
+     * 截断按均值的绝对值计算，负均值同样落在 {@code [mean - 0.5|mean|, mean + 0.5|mean|]} 内；
+     * 因此均值为 0 时区间退化为 0，不再有随机性。</p>
      */
     public static double randomize(LivingEntity entity, double mean) {
-        return mean + entity.getRandom().nextGaussian() * MobPointsConfig.randomStddev();
+        double rolled = mean + entity.getRandom().nextGaussian() * MobPointsConfig.randomStddev();
+        double bound = Math.abs(mean) * RANDOM_TRUNCATION;
+        return Mth.clamp(rolled, mean - bound, mean + bound);
     }
 }

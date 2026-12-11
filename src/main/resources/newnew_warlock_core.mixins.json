@@ -45,6 +45,7 @@
     "LivingEntityTravelInWaterInvoker",
     "LivingEntityWaterEnchantMixin",
     "MobArenaTeamTargetMixin",
+    "MobEffectAttributeAccess",
     "MobEffectInstanceSourceMixin",
     "MobEffectInstanceStackAccess",
     "OriginConsumableMixin",

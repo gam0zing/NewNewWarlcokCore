@@ -272,8 +272,8 @@ public final class MobPointsConfig {
 
     /**
      * points 正态分布的标准差（全局一条，所有生物共用）。
-     * <p>以难度增幅后的 points 为均值，按该标准差上下波动；配置值 < 0 或非法时按
-     * {@link #DEFAULT_RANDOM_STDDEV}（5）处理。</p>
+     * <p>以难度增幅后的 points 为均值，按该标准差上下波动，波动结果截断在均值的 ±50% 内；
+     * 配置值 < 0 或非法时按 {@link #DEFAULT_RANDOM_STDDEV}（5）处理。</p>
      */
     public static double randomStddev() {
         return randomStddev;
@@ -470,7 +470,7 @@ public final class MobPointsConfig {
     /** 缺失时补上 points 随机化标准差；不覆盖已有值。 */
     private static boolean ensureRandomStddev(CommentedFileConfig config) {
         return setDoubleIfMissing(config, List.of(RANDOM_STDDEV), DEFAULT_RANDOM_STDDEV,
-            "points 正态分布的标准差（所有生物共用）：以难度增幅后的 points 为均值上下波动；< 0 按 5 处理");
+            "points 正态分布的标准差（所有生物共用）：以难度增幅后的 points 为均值上下波动，结果截断在均值的 ±50% 内；< 0 按 5 处理");
     }
 
     /** 读取随机化标准差；< 0 或非有限值一律按默认 5。 */
