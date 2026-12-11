@@ -9,7 +9,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * 硬化：价值 10，普通技能。
+ * 硬化：价值 15，普通技能。
  * <p>每 3 秒给自己施加一次持续 3 秒的【伤害吸收】，效果等级等于技能等级。</p>
  */
 public final class HardeningSkill extends CooldownMobSkill {
@@ -18,7 +18,7 @@ public final class HardeningSkill extends CooldownMobSkill {
     private static final int EFFECT_DURATION_TICKS = 60;
 
     public HardeningSkill() {
-        super(Identifier.fromNamespaceAndPath(NewNewWarlockCore.MOD_ID, "hardening"), 10.0F, INTERVAL_TICKS);
+        super(Identifier.fromNamespaceAndPath(NewNewWarlockCore.MOD_ID, "hardening"), 15.0F, INTERVAL_TICKS);
     }
 
     @Override

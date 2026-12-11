@@ -63,6 +63,7 @@
   "effect.newnew_warlock_core.hemorrhage": "Hemorrhage",
   "effect.newnew_warlock_core.intimidated": "Intimidated",
   "effect.newnew_warlock_core.unstoppable": "Unstoppable",
+  "effect.newnew_warlock_core.persistent_healing": "Persistent Healing",
   "hud.newnew_warlock_core.kill_points": "Attribute Points +%s",
   "death.attack.bleeding": "%1$s's blood ran dry",
   "death.attack.bleeding.player": "%1$s's blood ran dry while fighting %2$s",

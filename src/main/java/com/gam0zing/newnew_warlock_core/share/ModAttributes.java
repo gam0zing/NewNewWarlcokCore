@@ -113,7 +113,8 @@ public final class ModAttributes {
         registerRanged("light_thorns", 0.0D, 0.0D, 1024.0D);
     /**
      * 横扫之波：大于 0 时生效，横扫结束后额外生成一个飞行波，对更远的敌人造成伤害。
-     * <p>数值表示波的最大伤害总量百分比，基准为「单体伤害 × (横扫之刃等级 + 1)」。</p>
+     * <p>数值是波的能量总量百分比，基准为「一次完整单体伤害 × (横扫之刃等级 + 1)」；
+     * 横扫本身吃掉的能量按 {@code 分摊伤害 / 真实单体伤害} 从池中扣除。</p>
      */
     public static final DeferredHolder<Attribute, Attribute> SWEEP_WAVE =
         registerRanged("sweep_wave", 0.0D, 0.0D, 1024.0D);

@@ -14,7 +14,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 /**
  * 伤害模块使用的状态效果注册表。
  * <p>持续时间、等级、触发概率等由身体部位数据文件（{@code newnew_body}）中的 {@code effects} 条目决定。</p>
- * <p>{@link #BLEEDING}、{@link #HEMORRHAGE}、{@link #FATAL_WOUND} 已实现生效逻辑；
+ * <p>{@link #BLEEDING}、{@link #HEMORRHAGE}、{@link #FATAL_WOUND}、{@link #PERSISTENT_HEALING} 已实现生效逻辑；
  * 其余效果当前只完成注册（分类与颜色），生效逻辑后续实现。</p>
  */
 public final class ModMobEffects {
@@ -63,6 +63,11 @@ public final class ModMobEffects {
     public static final DeferredHolder<MobEffect, MobEffect> UNSTOPPABLE =
         MOB_EFFECTS.register("unstoppable",
             () -> new UnstoppableMobEffect(MobEffectCategory.BENEFICIAL, 0x8FA0B5));
+
+    /** 持久治疗：每 20 游戏刻（1 秒）回复 0.5×等级 点生命 */
+    public static final DeferredHolder<MobEffect, MobEffect> PERSISTENT_HEALING =
+        MOB_EFFECTS.register("persistent_healing",
+            () -> new PersistentHealingMobEffect(MobEffectCategory.BENEFICIAL, 0xF2C94C));
 
     // ============================== 瞬时效果 ==============================
 

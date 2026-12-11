@@ -2,6 +2,8 @@ package com.gam0zing.newnew_warlock_core.mob.skill.impl;
 
 import com.gam0zing.newnew_warlock_core.NewNewWarlockCore;
 import com.gam0zing.newnew_warlock_core.mob.skill.CooldownMobSkill;
+import com.gam0zing.newnew_warlock_core.share.EffectSources;
+import com.gam0zing.newnew_warlock_core.share.ModMobEffects;
 
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -10,7 +12,7 @@ import net.minecraft.world.entity.LivingEntity;
 
 /**
  * 急速再生：价值 10，普通技能。
- * <p>每 10 秒给自己施加持续 5 秒的【生命恢复】（等级 = 技能等级 × 2）和【抗性提升 II】。</p>
+ * <p>每 10 秒给自己施加持续 5 秒的【持久治疗】（等级 = 技能等级 × 2）和【抗性提升 II】。</p>
  */
 public final class RapidRegenerationSkill extends CooldownMobSkill {
 
@@ -30,8 +32,9 @@ public final class RapidRegenerationSkill extends CooldownMobSkill {
 
     @Override
     public void invoke(LivingEntity self, int level) {
-        self.addEffect(new MobEffectInstance(
-            MobEffects.REGENERATION, EFFECT_DURATION_TICKS, Math.max(0, level * 2 - 1)));
+        // 以自身为来源施加：治疗结算时才会按来源走 healByLiving（治疗强度等规则）
+        EffectSources.apply(self, new MobEffectInstance(
+            ModMobEffects.PERSISTENT_HEALING, EFFECT_DURATION_TICKS, Math.max(0, level * 2 - 1)), self);
         self.addEffect(new MobEffectInstance(
             MobEffects.RESISTANCE, EFFECT_DURATION_TICKS, RESISTANCE_AMPLIFIER));
     }

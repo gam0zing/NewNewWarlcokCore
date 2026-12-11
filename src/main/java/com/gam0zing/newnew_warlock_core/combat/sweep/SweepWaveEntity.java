@@ -23,15 +23,19 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * 横扫之波：横扫结束后继续向前飞行的伤害波。
- * <p>波池总量 = 属性值 × D × (横扫之刃等级 + 1)。飞行中每格消耗 {@code 0.5 × D}，
- * 命中伤害 = {@code min(sqrt(剩余比例) × D, 剩余量)}；同一实体只命中一次。</p>
- * <p>速度随剩余比例开方衰减，剩余量归零或速度低于 0.05 时消失；被方块阻挡立即消失。</p>
+ * <p>波池是一份「能量」，单位是「一次完整单体伤害」，总量 = 属性值 × (横扫之刃等级 + 1)。
+ * 飞行中每格消耗 {@link #TRAVEL_COST} 能量；命中时消耗
+ * {@code min(sqrt(剩余比例), 剩余能量)}，再以该消耗量乘以命中目标的真实单体伤害
+ * （{@link SweepDamage}，逐目标求解）。同一实体只命中一次。</p>
+ * <p>因为存的是能量而不是伤害，发射时不需要预判任何目标的伤害值，杀手附魔等按目标类型生效的加成
+ * 也只在真正命中时结算。</p>
+ * <p>速度随剩余比例开方衰减，能量耗尽或速度低于 0.05 时消失；被方块阻挡立即消失。</p>
  */
 public class SweepWaveEntity extends Entity {
 
     /** 满池时的初速，约等于满蓄力箭矢。 */
     private static final double BASE_SPEED = 3.0D;
-    /** 每飞行 1 格消耗的池量系数。 */
+    /** 每飞行 1 格消耗的能量。 */
     private static final double TRAVEL_COST = 0.2D;
     private static final double MIN_SPEED = 0.05D;
     /** 实体检查盒：2.6 × 2.3 × 2.6，随速度方向水平旋转。 */
@@ -44,7 +48,7 @@ public class SweepWaveEntity extends Entity {
 
     private double waveMax = 1.0D;
     private double remaining;
-    private float baseDamage;
+    private SweepDamage snapshot;
     private Vec3 direction = Vec3.ZERO;
     private DamageSource source;
     private UUID shooterId;
@@ -56,12 +60,12 @@ public class SweepWaveEntity extends Entity {
 
     /** 由横扫分配器写入本次波的全部初始状态。 */
     public void configure(Player shooter, Vec3 direction, double waveMax, double remaining,
-        float baseDamage, DamageSource source, Set<UUID> alreadyDamaged) {
+        SweepDamage snapshot, DamageSource source, Set<UUID> alreadyDamaged) {
         this.shooterId = shooter.getUUID();
         this.direction = direction;
         this.waveMax = waveMax;
         this.remaining = remaining;
-        this.baseDamage = baseDamage;
+        this.snapshot = snapshot;
         this.source = source;
         this.hitTargets.addAll(alreadyDamaged);
         Vec3 center = shooter.getBoundingBox().getCenter();
@@ -78,7 +82,7 @@ public class SweepWaveEntity extends Entity {
             return;
         }
         ServerLevel level = (ServerLevel) level();
-        if (source == null || waveMax <= 0.0D || remaining <= 0.0D) {
+        if (source == null || snapshot == null || waveMax <= 0.0D || remaining <= 0.0D) {
             discard();
             return;
         }
@@ -97,8 +101,8 @@ public class SweepWaveEntity extends Entity {
             return;
         }
 
-        // 每飞行 1 格消耗 0.5 × D
-        remaining -= TRAVEL_COST * baseDamage * position().distanceTo(from);
+        // 每飞行 1 格消耗固定能量
+        remaining -= TRAVEL_COST * position().distanceTo(from);
         if (remaining <= 0.0D) {
             discard();
             return;
@@ -143,13 +147,14 @@ public class SweepWaveEntity extends Entity {
             if (!intersectsRotatedBox(center, forward, right, target.getBoundingBox())) {
                 continue;
             }
-            double ratio = Math.sqrt(remaining / waveMax);
-            float damage = (float) Math.min(ratio * baseDamage, remaining);
+            // 本次命中消耗的能量：满池时等于一次完整单体伤害，越飞越弱，且不会超过剩余能量
+            double cost = Math.min(Math.sqrt(remaining / waveMax), remaining);
+            float damage = (float) (snapshot.damage(level, target, source) * cost);
             if (damage <= 0.0F || !target.hurtServer(level, source, damage)) {
                 continue;
             }
             hitTargets.add(target.getUUID());
-            remaining -= damage;
+            remaining -= cost;
             EnchantmentHelper.doPostAttackEffects(level, target, source);
             if (remaining <= 0.0D) {
                 return;

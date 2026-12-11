@@ -1,5 +1,6 @@
 package com.gam0zing.newnew_warlock_core.combat.physics;
 
+import com.gam0zing.newnew_warlock_core.share.ArmorDurability;
 import com.gam0zing.newnew_warlock_core.share.PhysicsArmor;
 
 import net.minecraft.world.entity.EquipmentSlot;
@@ -138,8 +139,8 @@ public final class PhysicsArmorState {
 
     /**
      * 把结算出的耐久损耗实际扣到物品上。
-     * <p>不可破坏装备直接忽略；损耗按四舍五入转为整数耐久点，至少 1 点。
-     * 走 {@link ItemStack#hurtAndBreak} 以保留损坏事件、音效与其他模组的钩子。</p>
+     * <p>不可破坏装备直接忽略；损耗交给 {@link ArmorDurability}：先按耐久附魔等级缩放（
+     * {@code 原损失 / (1 + 0.5 × 等级)}，小数部分按概率取整），再直接写入物品并保留损坏回调。</p>
      *
      * @param loss  耐久损耗（与 {@link #durability()} 同单位）
      * @param owner 护甲穿戴者
@@ -148,7 +149,6 @@ public final class PhysicsArmorState {
         if (!(loss > 0.0D) || unbreakable()) {
             return;
         }
-        int points = Math.max(1, (int) Math.round(loss));
-        this.stack.hurtAndBreak(points, owner, this.slot);
+        ArmorDurability.apply(this.stack, owner, this.slot, loss);
     }
 }

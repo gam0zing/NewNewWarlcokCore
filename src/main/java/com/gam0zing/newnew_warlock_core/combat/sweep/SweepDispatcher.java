@@ -19,10 +19,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -35,15 +33,17 @@ import net.neoforged.neoforge.common.ItemAbilities;
 
 /**
  * 横扫伤害分配器。
- * <p>原版把主目标直伤与横扫附加伤害分开结算；这里改为统一伤害池：</p>
+ * <p>原版把主目标直伤与横扫附加伤害分开结算；这里改为统一能量池：</p>
  * <pre>
  * N     = 范围内的目标数（含主目标）
- * D     = 本次实际单体伤害
+ * D_t   = 对第 t 个目标单独求解的真实单体伤害（见 SweepDamage）
  * L     = 横扫之刃等级
- * total = N + (D - 1) * min(N, L + 1)
+ * 目标 t 的分摊伤害 share_t = (N + (D_t - 1) × min(N, L + 1)) / N
+ * 该目标消耗的能量 = share_t / D_t
  * </pre>
- * <p>池内所有目标平均分摊 {@code total / N}。命中空气时仍以准心射线 1 格外作为横扫与波的起点，
- * 但不再虚构额外目标：名额与池子都只由真实目标决定。</p>
+ * <p>能量池总量为「属性值 × (L + 1)」，单位是一次完整单体伤害；横扫吃掉的能量从池中扣除，
+ * 剩下的交给飞行波 {@link SweepWaveEntity}。命中空气时仍以准心射线 1 格外作为横扫与波的起点，
+ * 但不再虚构额外目标：名额与能量都只由真实目标决定。</p>
  */
 public final class SweepDispatcher {
 
@@ -59,6 +59,9 @@ public final class SweepDispatcher {
 
     /**
      * 有目标时的横扫结算。
+     * <p>每个目标单独求解真实单体伤害 {@code D_t}（{@link SweepDamage}），按统一分摊规则
+     * {@code share = (N + (D_t - 1) × min(N, L + 1)) / N} 施加伤害，
+     * 并以 {@code share / D_t} 计入本次已消耗的能量。</p>
      *
      * @return 主目标是否受伤（与原版 {@code hurtOrSimulate} 的返回值语义一致）
      */
@@ -68,30 +71,37 @@ public final class SweepDispatcher {
         targets.add(primary);
         collectTargets(level, player, sweepBox, primary, targets);
 
+        SweepDamage snapshot = SweepDamage.capture(player);
         int n = targets.size();
-        int sweepingLevel = sweepingLevel(level, player);
-        float share = share(n, damage, sweepingLevel);
+        int sweepingLevel = sweepingLevel(level, snapshot.weapon());
+        // 主目标的真实伤害直接采用本次攻击已经算好的值
+        float primaryShare = share(n, damage, sweepingLevel);
 
         // 主目标没有受伤时与原版一致：不触发横扫后续
-        if (!primary.hurtServer(level, source, share)) {
+        if (!primary.hurtServer(level, source, primaryShare)) {
             return false;
         }
-        double dealt = share;
+        double consumed = energyCost(primaryShare, damage);
         Set<UUID> damaged = new HashSet<>();
         damaged.add(primary.getUUID());
         // 主目标的击退与附魔附加效果由原版 attack 流程继续处理，这里只处理额外目标
         for (int i = 1; i < targets.size(); i++) {
             LivingEntity target = targets.get(i);
-            if (!target.hurtServer(level, source, share)) {
+            float single = snapshot.damage(level, target, source);
+            if (single <= 0.0F) {
                 continue;
             }
-            dealt += share;
+            float targetShare = share(n, single, sweepingLevel);
+            if (!target.hurtServer(level, source, targetShare)) {
+                continue;
+            }
+            consumed += energyCost(targetShare, single);
             damaged.add(target.getUUID());
-            applySweepFeedback(level, player, target, source, share);
+            applySweepFeedback(level, player, target, source, targetShare);
         }
 
         playSweepEffects(level, player);
-        spawnWave(level, player, source, damage, sweepingLevel, dealt, damaged);
+        spawnWave(level, player, source, snapshot, sweepingLevel, consumed, damaged);
         return true;
     }
 
@@ -143,35 +153,33 @@ public final class SweepDispatcher {
         collectTargets(level, player, sweepBox, null, targets);
 
         DamageSource source = weapon.getDamageSource(player);
-        // 伤害加成基准从范围内的真实生物中随机取一只：不构造虚构实体，
-        // 亡灵杀手等针对目标的加成仍然生效；范围内没有生物时以玩家自身兜底（无额外加成）
-        Entity damageTarget = targets.isEmpty()
-            ? player
-            : targets.get(player.getRandom().nextInt(targets.size()));
-        float damage = emptySwingDamage(level, player, weapon, scale, source, damageTarget);
-
-        // 虚拟命中位置只用于确定横扫范围与波的起点，不占名额、不消耗池子
+        // 虚拟命中位置只用于确定横扫范围与波的起点，不占名额、不消耗能量
+        SweepDamage snapshot = SweepDamage.capture(player);
         int n = targets.size();
-        int sweepingLevel = sweepingLevel(level, player);
-        float share = share(n, damage, sweepingLevel);
+        int sweepingLevel = sweepingLevel(level, snapshot.weapon());
 
-        double dealt = 0.0D;
+        double consumed = 0.0D;
         Set<UUID> damaged = new HashSet<>();
         LivingEntity firstHurt = null;
         for (LivingEntity target : targets) {
-            if (!target.hurtServer(level, source, share)) {
+            float single = snapshot.damage(level, target, source);
+            if (single <= 0.0F) {
                 continue;
             }
-            dealt += share;
+            float targetShare = share(n, single, sweepingLevel);
+            if (!target.hurtServer(level, source, targetShare)) {
+                continue;
+            }
+            consumed += energyCost(targetShare, single);
             damaged.add(target.getUUID());
             if (firstHurt == null) {
                 firstHurt = target;
             }
-            applySweepFeedback(level, player, target, source, share);
+            applySweepFeedback(level, player, target, source, targetShare);
         }
 
         playSweepEffects(level, player);
-        spawnWave(level, player, source, damage, sweepingLevel, dealt, damaged);
+        spawnWave(level, player, source, snapshot, sweepingLevel, consumed, damaged);
 
         if (firstHurt == null) {
             return false;
@@ -187,17 +195,13 @@ public final class SweepDispatcher {
 
     /**
      * Better Combat 出手结束后的波入口。
-     * <p>Better Combat 已完成目标选择与区域伤害分摊，这里只处理未用满的额度：
-     * 有实际命中时以实际单体伤害为基准，完全未命中时用「理论单体伤害 × 武器倍率」兜底。</p>
+     * <p>目标选择与逐目标的分摊伤害都由本模组在 {@link SweepAttackTracker} 里完成，
+     * 这里只把已消耗的能量交给飞行波。</p>
      */
-    public static void spawnWaveForBetterCombat(ServerLevel level, Player player, float actualSingleDamage,
-        double damageMultiplier, double dealt, Set<UUID> damaged) {
-        ItemStack weapon = player.getWeaponItem();
-        DamageSource source = weapon.getDamageSource(player);
-        float damage = actualSingleDamage > 0.0F
-            ? actualSingleDamage
-            : emptySwingDamage(level, player, weapon, 1.0F, source, player) * (float) damageMultiplier;
-        spawnWave(level, player, source, damage, sweepingLevel(level, player), dealt, damaged);
+    public static void spawnWaveAfterAttack(ServerLevel level, Player player, SweepDamage snapshot,
+        double consumed, Set<UUID> damaged) {
+        spawnWave(level, player, snapshot.weapon().getDamageSource(player), snapshot,
+            sweepingLevel(level, snapshot.weapon()), consumed, damaged);
     }
 
     /** 收集范围内的额外目标（不含主目标与玩家自己）。 */
@@ -227,9 +231,9 @@ public final class SweepDispatcher {
     }
 
     /**
-     * 统一伤害池：{@code N + (D - 1) * min(N, L + 1)}。
+     * 统一伤害池：{@code N + (D - 1) × min(N, L + 1)}，其中 {@code D} 是该目标自己的真实单体伤害。
      */
-    private static float share(int targetCount, float damage, int sweepingLevel) {
+    public static float share(int targetCount, float damage, int sweepingLevel) {
         if (targetCount <= 0) {
             return 0.0F;
         }
@@ -238,28 +242,18 @@ public final class SweepDispatcher {
         return total / targetCount;
     }
 
-    private static int sweepingLevel(ServerLevel level, Player player) {
-        ItemStack weapon = player.getWeaponItem();
+    /** {@return 造成 {@code share} 伤害所消耗的能量（以一次完整单体伤害为 1）} */
+    public static double energyCost(float share, float singleDamage) {
+        return singleDamage <= 0.0F ? 0.0D : share / singleDamage;
+    }
+
+    public static int sweepingLevel(ServerLevel level, ItemStack weapon) {
         if (weapon.isEmpty()) {
             return 0;
         }
         Registry<Enchantment> registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
         Holder<Enchantment> holder = registry.getOrThrow(Enchantments.SWEEPING_EDGE);
         return EnchantmentHelper.getItemEnchantmentLevel(holder, weapon);
-    }
-
-    /**
-     * 空挥时的单体伤害：与原版 {@code attack} 的伤害链路一致，只是不含暴击（暴击不触发横扫）。
-     */
-    private static float emptySwingDamage(ServerLevel level, Player player, ItemStack weapon,
-        float scale, DamageSource source, Entity damageTarget) {
-        float raw = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        // 附魔与物品加成都以实际结算对象为准，避免丢掉针对目标类型的加成（如亡灵杀手）
-        float enchanted = EnchantmentHelper.modifyDamage(level, weapon, damageTarget, source, raw);
-        float magicBoost = scale * (enchanted - raw);
-        float base = raw * (0.2F + scale * scale * 0.8F);
-        base += weapon.getItem().getAttackDamageBonus(damageTarget, base, source);
-        return base + magicBoost;
     }
 
     private static void applySweepFeedback(ServerLevel level, Player player, LivingEntity target,
@@ -285,15 +279,19 @@ public final class SweepDispatcher {
             0, xOffset, 0.0D, zOffset, 0.0D);
     }
 
-    /** 普通横扫未吃满波池时，把剩余量交给飞行波。 */
-    private static void spawnWave(ServerLevel level, Player player, DamageSource source, float damage,
-        int sweepingLevel, double dealt, Set<UUID> damaged) {
+    /**
+     * 把本次出手未消耗的能量交给飞行波。
+     * <p>波池总量 = 属性值 × (横扫之刃等级 + 1)，单位是「一次完整单体伤害」；
+     * 已经由横扫吃掉的能量按 {@code share / D} 从池子里扣除。</p>
+     */
+    private static void spawnWave(ServerLevel level, Player player, DamageSource source, SweepDamage snapshot,
+        int sweepingLevel, double consumed, Set<UUID> damaged) {
         double percent = ModAttributes.getValue(player, ModAttributes.SWEEP_WAVE);
         if (percent <= 0.0D) {
             return;
         }
-        double waveMax = percent * damage * (sweepingLevel + 1);
-        double remaining = waveMax - dealt;
+        double waveMax = percent * (sweepingLevel + 1);
+        double remaining = waveMax - consumed;
         if (remaining <= 0.0D) {
             return;
         }
@@ -305,7 +303,7 @@ public final class SweepDispatcher {
         if (direction.lengthSqr() < 1.0E-6D) {
             direction = new Vec3(0.0D, 0.0D, 1.0D);
         }
-        wave.configure(player, direction.normalize(), waveMax, remaining, damage, source, damaged);
+        wave.configure(player, direction.normalize(), waveMax, remaining, snapshot, source, damaged);
         level.addFreshEntity(wave);
     }
 

@@ -61,7 +61,12 @@ public abstract class LivingEntityCatWallMixin {
         }
 
         Vec3 delta = player.getDeltaMovement();
-        double y = delta.y < 0.0D ? delta.y * factor : delta.y;
+        double y = delta.y;
+        if (y < 0.0D) {
+            // 减速下坠或悬停生效：清空已累积的滞空高度，落地不再结算摔落伤害。
+            player.resetFallDistance();
+            y *= factor;
+        }
         if (jumpPressed && player.getFoodData().getFoodLevel() > 6) {
             y = OriginTuning.CAT_WALL_JUMP_VELOCITY * (1.0D - factor);
         }

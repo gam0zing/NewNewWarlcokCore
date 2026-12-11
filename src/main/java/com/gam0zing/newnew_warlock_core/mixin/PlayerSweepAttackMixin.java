@@ -39,15 +39,19 @@ public abstract class PlayerSweepAttackMixin {
             target = "Lnet/minecraft/world/entity/Entity;hurtOrSimulate(Lnet/minecraft/world/damagesource/DamageSource;F)Z"))
     private boolean newnew$dispatchSweep(Entity target, DamageSource source, float amount, Operation<Boolean> original) {
         Player player = (Player) (Object) this;
-        if (player.level() instanceof ServerLevel && SweepAttackTracker.isRecording(player)) {
-            // Better Combat 已接管本次攻击：原样结算，只记录实际伤害，不进入统一池
+        if (player.level() instanceof ServerLevel level && SweepAttackTracker.isRecording(player)) {
+            // Better Combat 已接管目标选择：伤害改由统一分摊公式给出，原版横扫标记作废
             SweepDecision.consume(player);
             newnew$sweepHandled = false;
-            boolean hurt = original.call(target, source, amount);
-            if (hurt && target instanceof LivingEntity living) {
-                SweepAttackTracker.record(player, living, amount);
+            if (target instanceof LivingEntity living) {
+                float share = SweepAttackTracker.beginHit(level, player, living, source);
+                boolean hurt = original.call(target, source, share);
+                if (hurt) {
+                    SweepAttackTracker.endHit(player, living, share);
+                }
+                return hurt;
             }
-            return hurt;
+            return original.call(target, source, amount);
         }
         boolean sweeping = SweepDecision.consume(player);
         if (sweeping && target instanceof LivingEntity living && player.level() instanceof ServerLevel level) {

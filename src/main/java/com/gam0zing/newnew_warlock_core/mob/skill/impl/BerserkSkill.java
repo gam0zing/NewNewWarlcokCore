@@ -11,7 +11,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 
 /**
- * 狂暴：价值 5，冷却 10 秒。
+ * 狂暴：价值 10，冷却 10 秒。
  * <p>触发条件：当前存在仇恨目标。触发后给自己施加 3 秒的【迅捷】（等级 = 技能等级）
  * 和【不可阻挡 III】。</p>
  */
@@ -22,7 +22,7 @@ public final class BerserkSkill extends CooldownMobSkill {
     private static final int UNSTOPPABLE_AMPLIFIER = 2;
 
     public BerserkSkill() {
-        super(Identifier.fromNamespaceAndPath(NewNewWarlockCore.MOD_ID, "berserk"), 5.0F, COOLDOWN_TICKS);
+        super(Identifier.fromNamespaceAndPath(NewNewWarlockCore.MOD_ID, "berserk"), 10.0F, COOLDOWN_TICKS);
     }
 
     @Override

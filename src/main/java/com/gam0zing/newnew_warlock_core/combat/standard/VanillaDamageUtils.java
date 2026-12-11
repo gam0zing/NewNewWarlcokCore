@@ -2,15 +2,18 @@ package com.gam0zing.newnew_warlock_core.combat.standard;
 
 import com.gam0zing.newnew_warlock_core.combat.spine.DamageContext;
 import com.gam0zing.newnew_warlock_core.combat.spine.WarlockDamageHost;
+import com.gam0zing.newnew_warlock_core.share.ArmorDurability;
 
 import it.unimi.dsi.fastutil.doubles.DoubleDoubleImmutablePair;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
@@ -133,13 +136,18 @@ public final class VanillaDamageUtils {
 
     /**
      * 插槽 C：原版减伤链路——护甲 + 韧性 → 保护附魔 / 抗性提升。
-     * <p>{@code newnew$getDamageAfterArmorAbsorb} 内部还会按原版规则消耗护甲耐久并发出
-     * {@code ArmorHurtEvent}，因此插槽 E 不需要再扣一次。</p>
+     * <p>护甲耐久由插槽 E 单独结算，所以这里只取原版减伤公式 {@code CombatRules#getDamageAfterAbsorb}，
+     * 不再走会把耐久一起扣掉的 {@code getDamageAfterArmorAbsorb}。</p>
      */
     public static float calculate(DamageContext ctx, float damage) {
-        WarlockDamageHost host = host(ctx);
-        float afterArmor = host.newnew$getDamageAfterArmorAbsorb(ctx.getSource(), damage);
-        return host.newnew$getDamageAfterMagicAbsorb(ctx.getSource(), afterArmor);
+        LivingEntity target = ctx.getTarget();
+        DamageSource source = ctx.getSource();
+        float afterArmor = damage;
+        if (!source.is(DamageTypeTags.BYPASSES_ARMOR)) {
+            afterArmor = CombatRules.getDamageAfterAbsorb(target, damage, source,
+                (float) target.getArmorValue(), (float) target.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+        }
+        return host(ctx).newnew$getDamageAfterMagicAbsorb(source, afterArmor);
     }
 
     /**
@@ -178,10 +186,18 @@ public final class VanillaDamageUtils {
 
     /**
      * 插槽 E：原版护甲耐久。
-     * <p>原版减伤链路（{@link #calculate}）在内部已经扣过护甲耐久并发出 {@code ArmorHurtEvent}，
-     * 因此这里默认什么都不做。只有不经过原版减伤链路的处理器才需要自行结算。</p>
+     * <p>原版只给玩家扣护甲耐久（{@code LivingEntity#hurtArmor} 在生物本体上是空实现），因此这里同样只处理
+     * 玩家，减伤前伤害取 {@link DamageContext#getDamageBeforeMain()}。耐久附魔的修饰改为自有公式，
+     * 见 {@link ArmorDurability}。</p>
      */
     public static void onArmorDurability(DamageContext ctx) {
+        if (ctx.getSource().is(DamageTypeTags.BYPASSES_ARMOR)) {
+            return;
+        }
+        if (!(ctx.getTarget() instanceof Player player)) {
+            return;
+        }
+        ArmorDurability.hurtArmor(ctx.getSource(), player, ctx.getDamageBeforeMain());
     }
 
     /**

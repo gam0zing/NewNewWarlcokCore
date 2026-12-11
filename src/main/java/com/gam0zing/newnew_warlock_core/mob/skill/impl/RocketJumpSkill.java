@@ -9,16 +9,16 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * 火箭跳跃：价值 20，冷却 20 秒。
+ * 火箭跳跃：价值 25，冷却 20 秒。
  * <p>触发条件：存在仇恨目标，且距离超过 4 格并低于当前等级的距离上限
  * （{@code 4 + 4 × 等级}，即 1 级为 8 格）。</p>
- * <p>触发后以水平面 60° 仰角朝目标起跳，落点为起跳前目标位置周围 3×3 格内的随机点。
+ * <p>触发后以水平面 45° 仰角朝目标起跳，落点为起跳前目标位置周围 3×3 格内的随机点。
  * 初速度按生物的空中物理（重力 0.08、水平阻力 0.91、垂直阻力 0.98）反解抛物线得到。</p>
  */
 public final class RocketJumpSkill extends CooldownMobSkill {
 
     private static final int COOLDOWN_TICKS = 400;
-    private static final double LAUNCH_ANGLE_DEGREES = 60.0D;
+    private static final double LAUNCH_ANGLE_DEGREES = 45.0D;
     private static final double MIN_DISTANCE = 4.0D;
     private static final double BASE_MAX_DISTANCE = 4.0D;
     private static final double MAX_DISTANCE_PER_LEVEL = 4.0D;
@@ -32,7 +32,7 @@ public final class RocketJumpSkill extends CooldownMobSkill {
     private static final int SOLVER_ITERATIONS = 40;
 
     public RocketJumpSkill() {
-        super(Identifier.fromNamespaceAndPath(NewNewWarlockCore.MOD_ID, "rocket_jump"), 20.0F, COOLDOWN_TICKS);
+        super(Identifier.fromNamespaceAndPath(NewNewWarlockCore.MOD_ID, "rocket_jump"), 25.0F, COOLDOWN_TICKS);
     }
 
     @Override

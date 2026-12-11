@@ -1,8 +1,10 @@
 package com.gam0zing.newnew_warlock_core.mixin.compat.bettercombat;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -44,7 +46,26 @@ public abstract class ServerNetworkMixin {
         if (attack == null || attack.angle() <= 0.0D) {
             return;
         }
-        SweepAttackTracker.begin(player, packet.cursorTarget(), attack.damageMultiplier());
+        SweepAttackTracker.begin(player, packet.entityIds().length);
+    }
+
+    /**
+     * 关闭 Better Combat 自己的横扫分摊公式。
+     * <p>Better Combat 通过给 {@code ATTACK_DAMAGE} 加一段临时惩罚来分摊多目标伤害，本质是
+     * 「按额外目标数扣总量」。本模组已用自己的能量池公式（{@code share = (N + (D-1)×min(N, L+1))/N}）
+     * 逐目标改写伤害，两套公式叠加会被扣两次，因此这里把它的开关读成 {@code false}。</p>
+     * <p>锚在 lambda 上并用 {@code require = 0}：Better Combat 版本变化时最多退化成少一次惩罚改写，
+     * 不会导致启动失败。</p>
+     */
+    @ModifyExpressionValue(
+        method = "lambda$handleAttackRequest$2",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/bettercombat/config/ServerConfig;allow_reworked_sweeping:Z",
+            opcode = Opcodes.GETFIELD),
+        require = 0)
+    private static boolean newnew$disableReworkedSweeping(boolean original) {
+        return false;
     }
 
     /**

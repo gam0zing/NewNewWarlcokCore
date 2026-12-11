@@ -13,7 +13,7 @@ import net.minecraft.tags.FluidTags;
 /**
  * 种族移动规则中需要逐 tick 处理的部分。
  * <p>贴墙减速与蹬墙跳必须在客户端结算（服务端不模拟玩家水平碰撞，也无法可靠地改玩家速度），
- * 这里只负责按同样的状态条件扣除饥饿值。</p>
+ * 这里只负责按同样的状态条件扣除饥饿值，并同步清零摔落高度（摔落伤害由服务端结算）。</p>
  */
 final class MovementPower extends TraitPower {
 
@@ -57,6 +57,11 @@ final class MovementPower extends TraitPower {
         }
         if (OriginTraits.catWallSlideFactor(player) >= 1.0D) {
             return;
+        }
+        // 贴墙减速/悬停生效时同步清零摔落高度：服务端按客户端上报的位移自行累计摔落高度，
+        // 只清客户端的话落地仍会结算攀附前那一段下坠。
+        if (player.getKnownMovement().y <= 0.0D) {
+            player.resetFallDistance();
         }
         // 饥饿值不足 6 时无法蹬墙跳，因此也不扣跳跃消耗。
         if (jumpPressed && player.getFoodData().getFoodLevel() > 6) {
