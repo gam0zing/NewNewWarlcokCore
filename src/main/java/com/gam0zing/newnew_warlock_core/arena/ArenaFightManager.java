@@ -16,6 +16,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -85,6 +87,27 @@ public final class ArenaFightManager {
     public static boolean sameTeam(Entity first, Entity second) {
         int team = teamOf(first);
         return team != 0 && team == teamOf(second);
+    }
+
+    /**
+     * 竞技场队伍保护（效果施加阶段）：同队来源不施加负面效果。
+     * <p>只拦有害类别（{@link MobEffectCategory#HARMFUL}）的效果，增益与中性效果照常生效；
+     * 无来源（自己喝药、环境效果等）时一律放行。</p>
+     *
+     * @param target   即将获得效果的生物
+     * @param instance 效果实例
+     * @param source   效果来源生物，可为 null
+     * @return 是否应当拒绝这次施加
+     */
+    public static boolean blocksTeammateDebuff(LivingEntity target, MobEffectInstance instance,
+        @Nullable LivingEntity source) {
+        if (source == null || source == target) {
+            return false;
+        }
+        if (instance.getEffect().value().getCategory() != MobEffectCategory.HARMFUL) {
+            return false;
+        }
+        return sameTeam(target, source);
     }
 
     private static void retarget(List<Mob> mobs, List<Mob> enemies) {

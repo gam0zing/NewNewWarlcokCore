@@ -20,6 +20,9 @@ config="${mod_id}.neoorigins.mixins.json"
 [[mixins]]
 config="${mod_id}.alexscaves.mixins.json"
 
+[[mixins]]
+config="${mod_id}.alexsmobs.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"
